@@ -239,8 +239,12 @@ graph TB
 | Tool | Purpose |
 |------|---------|
 | [GitHub Account](https://github.com/signup) | Host the repository and run Actions |
-| [SonarCloud](https://sonarcloud.io/) (free for open source) | Code quality and security analysis |
+| [SonarQube](https://www.sonarqube.org/) | Code quality and security analysis |
 | [Kubernetes Cluster](https://kubernetes.io/docs/setup/) | Deploy and test the application |
+
+> **Installation:** Use the automated scripts from [`bash-script`](https://github.com/Hassan-Eid-Hassan/bash-script) to install SonarQube and Kubernetes on your machine:
+> - **SonarQube:** `/sonarqube/sonarqube-install-ubuntu.sh` (Ubuntu) or `/sonarqube/sonarqube-install-rhel-centos.sh` (RHEL/CentOS)
+> - **Kubernetes:** `/kubernetes/aws-linux/k8s-master-installation-aws-linux.sh` (Amazon Linux) or `/kubernetes/rhel-centos/k8s-master-Installation-rhel-centos.sh` (RHEL/CentOS)
 
 ---
 
@@ -318,6 +322,30 @@ Each stage below explains **what** to do, **how** to do it, and **why** it matte
 
 SonarQube analyzes your code for bugs, vulnerabilities, and code smells. It provides a quality gate that can block your pipeline.
 
+#### Install SonarQube
+
+You have two options:
+
+**Option A — Self-hosted (Recommended for learning):**
+Use the automated installation script from [`bash-script`](https://github.com/Hassan-Eid-Hassan/bash-script):
+
+```bash
+# Clone the installation scripts repo
+git clone https://github.com/Hassan-Eid-Hassan/bash-script.git
+cd bash-script/sonarqube
+
+# Run the script for your OS (requires sudo)
+# Ubuntu:
+sudo ./sonarqube-install-ubuntu.sh
+# RHEL/CentOS:
+sudo ./sonarqube-install-rhel-centos.sh
+```
+
+This script installs SonarQube + PostgreSQL and starts the service automatically.
+
+**Option B — SonarCloud (Free for open source):**
+Sign up at [sonarcloud.io](https://sonarcloud.io) — no installation needed.
+
 #### What to implement:
 
 ```yaml
@@ -335,11 +363,12 @@ SonarQube analyzes your code for bugs, vulnerabilities, and code smells. It prov
 - Provides a quality gate you can configure to block merges
 
 #### Your task:
-1. Sign up for [SonarCloud](https://sonarcloud.io/) (free for open source)
-2. Import this repository
-3. Generate a token and add it as a GitHub secret (`SONAR_TOKEN`)
-4. Add the scan step to your pipeline
-5. Configure a quality gate that blocks on new vulnerabilities
+1. Install SonarQube locally using the script from [`bash-script`](https://github.com/Hassan-Eid-Hassan/bash-script) (see above)
+2. Access SonarQube at `http://localhost:9000` (default credentials: admin/admin)
+3. Create a project and generate a token
+4. Add the token as a GitHub secret (`SONAR_TOKEN`)
+5. Add the scan step to your pipeline
+6. Configure a quality gate that blocks on new vulnerabilities
 
 ---
 
@@ -637,6 +666,30 @@ opa eval -d policy/k8s/k8s-policy.rego -i k8s/deployment.yaml "data.k8s_security
 
 Deploys the application to a Kubernetes cluster using the manifests in `k8s/`.
 
+#### Install Kubernetes
+
+Use the automated installation scripts from [`bash-script`](https://github.com/Hassan-Eid-Hassan/bash-script):
+
+```bash
+# Clone the installation scripts repo
+git clone https://github.com/Hassan-Eid-Hassan/bash-script.git
+cd bash-script/kubernetes
+
+# For Amazon Linux:
+# Master node:
+sudo ./aws-linux/k8s-master-installation-aws-linux.sh
+# Worker node:
+sudo ./aws-linux/k8s-worker-installation-aws-linux.sh
+
+# For RHEL/CentOS:
+# Master node:
+sudo ./rhel-centos/k8s-master-Installation-rhel-centos.sh
+# Worker node:
+sudo ./rhel-centos/k8s-worker-Installation-rhel-centos.sh
+```
+
+These scripts install Kubernetes (v1.35), configure Calico networking, and set up the cluster automatically.
+
 #### What to implement:
 
 ```yaml
@@ -654,8 +707,8 @@ Deploys the application to a Kubernetes cluster using the manifests in `k8s/`.
 - Rollback capability is essential for production safety
 
 #### Your task:
-1. Set up a local Kubernetes cluster (Minikube or Kind)
-2. Configure `kubectl` to connect to it
+1. Install Kubernetes using the script from [`bash-script`](https://github.com/Hassan-Eid-Hassan/bash-script) (see above)
+2. Verify the cluster: `kubectl get nodes`
 3. Run `kubectl apply -f k8s/` manually
 4. Add the deploy step to your pipeline (only on `main` branch)
 5. Add a `kubectl get pods` verification step
