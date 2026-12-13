@@ -1,6 +1,6 @@
-# DevSecOps Learning Lab
+# DevSecOps Project
 
-> A hands-on repository designed to teach DevOps engineers how to **build a complete DevSecOps CI/CD pipeline** from scratch. You will learn by doing — every security tool, policy, and scan is provided. Your job is to connect them into a working pipeline.
+> A production-grade DevSecOps project that demonstrates a complete CI/CD pipeline with 12 security stages. All infrastructure, policies, and application code are provided — build the pipeline that ties them together.
 
 [![Python](https://img.shields.io/badge/Python-3.10%20%7C%203.11%20%7C%203.12-blue)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-Modern%20API-brightgreen)](https://fastapi.tiangolo.com/)
@@ -10,11 +10,10 @@
 
 ## Table of Contents
 
-- [What is This?](#what-is-this)
-- [Your Mission](#your-mission)
+- [Project Overview](#project-overview)
 - [Architecture Overview](#architecture-overview)
 - [Tools You'll Use](#tools-youll-use)
-- [Learning Path](#learning-path)
+- [Getting Started](#getting-started)
 - [Prerequisites](#prerequisites)
 - [Project Structure](#project-structure)
 - [Local Setup](#local-setup)
@@ -39,13 +38,13 @@
 
 ---
 
-## What is This?
+## Project Overview
 
-This repository is a **DevSecOps learning lab**. It contains everything you need to build a production-grade security pipeline — a sample application, security tools, policy files, Kubernetes manifests, and a Makefile for local testing.
+This is a **production-grade DevSecOps project** that implements a comprehensive security pipeline. It contains a FastAPI application, security scanning tools, policy-as-code definitions, Kubernetes manifests, and a Makefile for local validation.
 
-**What's NOT here:** The pipeline itself. That's your job to build.
+**What's NOT here:** The CI/CD pipeline file. Your job is to build it.
 
-By completing this lab, you will learn how to:
+By contributing to this project, you will learn how to:
 
 - Integrate **12 security tools** into a single CI/CD pipeline
 - Write **policy-as-code** with Open Policy Agent (OPA)
@@ -56,9 +55,9 @@ By completing this lab, you will learn how to:
 
 ---
 
-## Your Mission
+## Project Overview
 
-Your goal is to create a CI/CD pipeline (using GitHub Actions, GitLab CI, Jenkins, or Azure Pipelines) that runs all 12 stages in the correct order.
+Your objective is to build a CI/CD pipeline (using GitHub Actions, GitLab CI, Jenkins, or Azure Pipelines) that orchestrates all 12 security stages in the correct order.
 
 ### Success Criteria
 
@@ -202,7 +201,7 @@ graph TB
 
 ---
 
-## Learning Path
+## Getting Started
 
 | Step | Focus | Time | Difficulty |
 |------|-------|------|------------|
