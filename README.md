@@ -27,7 +27,7 @@
   - [Stage 6: Base Image Scan — Trivy](#stage-6-base-image-scan--trivy)
   - [Stage 7: Build & Push](#stage-7-build--push)
   - [Stage 8: Final Image Scan — Trivy](#stage-8-final-image-scan--trivy)
-  - [Stage 9: K8s Manifest Scan — Trivy](#stage-9-k8s-manifest-scan--trivy)
+  - [Stage 9: K8s Manifest Scan — kubesec](#stage-9-k8s-manifest-scan--kubesec)
   - [Stage 10: K8s Policy — OPA](#stage-10-k8s-policy--opa)
   - [Stage 11: Deploy](#stage-11-deploy)
   - [Stage 12: DAST — OWASP ZAP](#stage-12-dast--owasp-zap)
@@ -112,7 +112,7 @@ graph TB
         end
 
         subgraph Stage4["Stage 9-10: Orchestration Security"]
-            TRIVY_K8S[Trivy Config<br/>K8s Manifest Scan]
+            KUBESEC[kubesec<br/>K8s Manifest Risk Scan]
             OPA_K8S[OPA<br/>K8s Policy]
         end
 
@@ -144,7 +144,7 @@ flowchart LR
     F --> G[Stage 6: Trivy Base Image]
     G --> H[Stage 7: Build & Push]
     H --> I[Stage 8: Trivy Final Image]
-    I --> J[Stage 9: Trivy K8s Config]
+    I --> J[Stage 9: kubesec K8s Scan]
     J --> K[Stage 10: OPA K8s Policy]
     K --> L[Stage 11: Deploy to K8s]
     L --> M[Stage 12: OWASP ZAP DAST]
@@ -167,7 +167,7 @@ graph TB
     end
 
     subgraph Orchestration["Orchestration Security"]
-        O1[K8s Misconfigs<br/>Trivy Config]
+        O1[K8s Risk Scores<br/>kubesec]
         O2[K8s Policies<br/>OPA]
     end
 
@@ -196,7 +196,8 @@ graph TB
 | [mutmut](https://github.com/boxed/mutmut) | Testing | Test effectiveness via mutation | ✅ |
 | [pip-audit](https://pypi.org/project/pip-audit/) | SCA | Python dependency CVEs | ✅ |
 | [OPA](https://www.openpolicyagent.org/) | Policy-as-Code | Dockerfile & K8s compliance | ✅ |
-| [Trivy](https://trivy.dev/) | Image/Config | Docker images & K8s misconfigs | ✅ |
+| [Trivy](https://trivy.dev/) | Image | Docker images | ✅ |
+| [kubesec](https://kubesec.dev/) | Config | K8s manifest risk scores | ✅ |
 | [OWASP ZAP](https://www.zaproxy.org/) | DAST | Running application vulnerabilities | ✅ |
 
 ---
@@ -567,30 +568,32 @@ Scans the **final built image** for vulnerabilities in both the base image and y
 
 ---
 
-### Stage 9: K8s Manifest Scan — Trivy
+### Stage 9: K8s Manifest Scan — kubesec
 
-**Tool:** [Trivy](https://trivy.dev/) (Config Scan mode)
+**Tool:** [kubesec](https://kubesec.dev/)
 
-Scans Kubernetes manifests for misconfigurations that could create security vulnerabilities.
+kubesec scans Kubernetes manifests and assigns a risk score to each resource. Higher scores indicate fewer security risks. Unlike policy tools that enforce binary pass/fail, kubesec provides a **risk score** that helps you understand how secure your configuration is.
 
 #### What to implement:
 
 ```yaml
-# TODO: Add Trivy K8s manifest scan
-- name: Scan K8s manifests for misconfigs
-  run: trivy config ./k8s/ --severity HIGH,CRITICAL --exit-code 1
+# TODO: Add kubesec K8s manifest scan
+- name: Scan K8s manifests with kubesec
+  run: kubesec scan ./k8s/
 ```
 
 #### Why it matters:
-- Misconfigured K8s manifests are a leading cause of cloud breaches
-- Common issues: privileged containers, missing resource limits, host network access
-- Scanning manifests catches issues before they reach production
+- kubesec uses a scoring system to rate the security of your K8s manifests
+- It identifies risky configurations like running as root, missing resource limits, etc.
+- The risk score gives you a clear metric to track improvements over time
+- Complements OPA: kubesec scores, OPA enforces — together they're powerful
 
 #### Your task:
-1. Run `trivy config ./k8s/` locally
-2. Review the `k8s/deployment.yaml` — it's already hardened
-3. **Challenge:** Create a bad manifest (e.g., `privileged: true`) and scan it
-4. Add the scan to your pipeline
+1. Install kubesec: `curl -sS https://kubesec.run/install.sh | bash`
+2. Run `kubesec scan ./k8s/deployment.yaml` locally
+3. Review the risk score — it should be high (the deployment is hardened)
+4. **Challenge:** Create a bad manifest (e.g., `privileged: true`) and scan it — see how the score drops
+5. Add the scan to your pipeline
 
 ---
 
@@ -759,7 +762,7 @@ jobs:
     needs: [build-and-scan]
     steps:
       - uses: actions/checkout@v4
-      # TODO: Add Trivy K8s config scan
+      # TODO: Add kubesec K8s manifest scan
       # TODO: Add OPA K8s policy check
 
   # ── Stage 11-12: Deploy & DAST ─────────────────────────────
@@ -784,7 +787,8 @@ jobs:
 | [mutmut](https://github.com/boxed/mutmut) | Testing | Test effectiveness | ✅ |
 | [pip-audit](https://pypi.org/project/pip-audit/) | SCA | Python dependencies | ✅ |
 | [OPA](https://www.openpolicyagent.org/) | Policy-as-Code | Dockerfile & K8s policies | ✅ |
-| [Trivy](https://trivy.dev/) | Image/Config | Docker images & K8s manifests | ✅ |
+| [Trivy](https://trivy.dev/) | Image | Docker images | ✅ |
+| [kubesec](https://kubesec.dev/) | Config | K8s manifest risk scores | ✅ |
 | [OWASP ZAP](https://www.zaproxy.org/) | DAST | Running application | ✅ |
 
 ---

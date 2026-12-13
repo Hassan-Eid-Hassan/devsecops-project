@@ -23,7 +23,7 @@
 # ─────────────────────────────────────────────────────────────────
 
 .PHONY: help setup test mutation scan-deps docker-build \
-        trivy-base trivy-image opa-docker opa-k8s trivy-k8s \
+        trivy-base trivy-image opa-docker opa-k8s kubesec-k8s \
         full-scan clean
 
 # ── Helpers ──────────────────────────────────────────────────────
@@ -90,8 +90,9 @@ opa-k8s: ## Run OPA policy check on Kubernetes manifests
 
 # ── Trivy K8s Scan ──────────────────────────────────────────────
 
-trivy-k8s: ## Scan Kubernetes manifests for misconfigurations
-	trivy config ./k8s/ --severity HIGH,CRITICAL
+kubesec-k8s: ## Scan Kubernetes manifests with kubesec
+	@echo "Running kubesec scan on k8s/..."
+	@kubesec scan ./k8s/
 
 # ── Full Security Scan ──────────────────────────────────────────
 
@@ -121,8 +122,8 @@ full-scan: ## Run all security scans (local equivalent of CI pipeline)
 	@echo ">>> Step 7: K8s Manifest OPA Policy"
 	@make opa-k8s
 	@echo ""
-	@echo ">>> Step 8: K8s Manifest Trivy Scan"
-	@make trivy-k8s
+	@echo ">>> Step 8: K8s Manifest kubesec Scan"
+	@make kubesec-k8s
 	@echo ""
 	@echo "=========================================="
 	@echo "  Full Scan Complete!"
