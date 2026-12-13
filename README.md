@@ -1,10 +1,9 @@
 # DevSecOps Learning Lab
 
-> A hands-on repository for DevOps engineers to learn, practice, and master **DevSecOps** — building security into every stage of the CI/CD pipeline.
+> A hands-on repository designed to teach DevOps engineers how to **build a complete DevSecOps CI/CD pipeline** from scratch. You will learn by doing — every security tool, policy, and scan is provided. Your job is to connect them into a working pipeline.
 
 [![Python](https://img.shields.io/badge/Python-3.10%20%7C%203.11%20%7C%203.12-blue)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-Modern%20API-brightgreen)](https://fastapi.tiangolo.com/)
-[![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-DevSecOps-2496ED?logo=github-actions)](https://github.com/features/actions)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 ---
@@ -12,12 +11,14 @@
 ## Table of Contents
 
 - [What is This?](#what-is-this)
-- [The 12-Stage DevSecOps Pipeline](#the-12-stage-devsecops-pipeline)
+- [Your Mission](#your-mission)
+- [Architecture Overview](#architecture-overview)
+- [Tools You'll Use](#tools-youll-use)
 - [Learning Path](#learning-path)
 - [Prerequisites](#prerequisites)
 - [Project Structure](#project-structure)
 - [Local Setup](#local-setup)
-- [Pipeline Deep Dive](#pipeline-deep-dive)
+- [The 12 Pipeline Stages — Build Your Own](#the-12-pipeline-stages--build-your-own)
   - [Stage 1: Code Quality — SonarQube](#stage-1-code-quality--sonarqube)
   - [Stage 2: Unit Tests — pytest](#stage-2-unit-tests--pytest)
   - [Stage 3: Mutation Testing — mutmut](#stage-3-mutation-testing--mutmut)
@@ -30,6 +31,7 @@
   - [Stage 10: K8s Policy — OPA](#stage-10-k8s-policy--opa)
   - [Stage 11: Deploy](#stage-11-deploy)
   - [Stage 12: DAST — OWASP ZAP](#stage-12-dast--owasp-zap)
+- [Your Pipeline Starter Template](#your-pipeline-starter-template)
 - [Security Tools Reference](#security-tools-reference)
 - [GitHub Secrets Required](#github-secrets-required)
 - [Best Practices](#best-practices)
@@ -39,53 +41,163 @@
 
 ## What is This?
 
-This repository is a **DevSecOps learning lab** that demonstrates a complete, production-grade security pipeline. It shows how to integrate security checks at **every stage** of the CI/CD lifecycle — from code quality to dynamic application testing.
+This repository is a **DevSecOps learning lab**. It contains everything you need to build a production-grade security pipeline — a sample application, security tools, policy files, Kubernetes manifests, and a Makefile for local testing.
 
-By the end of this lab, you will understand:
+**What's NOT here:** The pipeline itself. That's your job to build.
 
-- How to shift security **left** (catch issues early in development)
-- How to scan **dependencies**, **Docker images**, and **Kubernetes manifests**
-- How to enforce **policy-as-code** with Open Policy Agent (OPA)
-- How to run **static** (SAST) and **dynamic** (DAST) security tests
-- How to build a pipeline that **blocks** on critical security issues
-- How to use **mutation testing** to verify test effectiveness
+By completing this lab, you will learn how to:
+
+- Integrate **12 security tools** into a single CI/CD pipeline
+- Write **policy-as-code** with Open Policy Agent (OPA)
+- Scan **dependencies**, **Docker images**, and **Kubernetes manifests** for vulnerabilities
+- Run both **static** (SAST) and **dynamic** (DAST) security tests
+- Use **mutation testing** to verify your tests are effective
+- Build a pipeline that **blocks** on critical security issues
 
 ---
 
-## The 12-Stage DevSecOps Pipeline
+## Your Mission
 
-```
-Code Push → SonarQube → pytest → mutmut → pip-audit → OPA(Dockerfile)
-                                                    ↓
-                                              Trivy(Base Image)
-                                                    ↓
-                                              Build & Push Image
-                                                    ↓
-                                              Trivy(Final Image)
-                                                    ↓
-                                              Trivy(K8s Manifests)
-                                                    ↓
-                                              OPA(K8s Policies)
-                                                    ↓
-                                              Deploy to K8s
-                                                    ↓
-                                              OWASP ZAP (DAST)
+Your goal is to create a CI/CD pipeline (using GitHub Actions, GitLab CI, Jenkins, or Azure Pipelines) that runs all 12 stages in the correct order.
+
+### Success Criteria
+
+Your pipeline must:
+
+1. ✅ Run on every push and pull request to `main`
+2. ✅ Execute all 12 stages in order
+3. ✅ **Block** the pipeline when critical vulnerabilities are found
+4. ✅ Generate and upload security reports as artifacts
+5. ✅ Deploy to a Kubernetes cluster on successful merge to `main`
+6. ✅ Run OWASP ZAP DAST scan against the deployed application
+
+### How to Approach This
+
+1. **Start local** — Use `make full-scan` to run everything locally first
+2. **Pick your CI tool** — GitHub Actions is recommended (free, built-in)
+3. **Build one stage at a time** — Don't try to write the whole pipeline at once
+4. **Test incrementally** — Commit and push after each stage works
+5. **Fix failures** — When a stage blocks, learn why and fix the issue
+
+---
+
+## Architecture Overview
+
+```mermaid
+graph TB
+    subgraph Source["Source Code"]
+        APP[app/main.py<br/>FastAPI Application]
+        TESTS[app/tests/<br/>Unit Tests]
+        POLICY[policy/*.rego<br/>OPA Policies]
+        K8S[k8s/*.yaml<br/>K8s Manifests]
+        DOCKER[Dockerfile<br/>Multi-stage Build]
+    end
+
+    subgraph CI["CI/CD Pipeline<br/>(Your Job to Build)"]
+        subgraph Stage1["Stage 1-4: Code & Dependency Security"]
+            SONAR[SonarQube<br/>Code Quality + SAST]
+            PYTEST[pytest<br/>Unit Tests]
+            MUTMUT[mutmut<br/>Mutation Testing]
+            PIPAUDIT[pip-audit<br/>Dependency CVE Scan]
+        end
+
+        subgraph Stage2["Stage 5-6: Container Security"]
+            OPA_DOCKER[OPA<br/>Dockerfile Policy]
+            TRIVY_BASE[Trivy<br/>Base Image Scan]
+        end
+
+        subgraph Stage3["Stage 7-8: Build & Image Security"]
+            DOCKER_BUILD[Docker Build<br/>& Push]
+            TRIVY_IMAGE[Trivy<br/>Final Image Scan]
+        end
+
+        subgraph Stage4["Stage 9-10: Orchestration Security"]
+            TRIVY_K8S[Trivy Config<br/>K8s Manifest Scan]
+            OPA_K8S[OPA<br/>K8s Policy]
+        end
+
+        subgraph Stage5["Stage 11-12: Deploy & Runtime Security"]
+            KUBECTL[kubectl<br/>Deploy to K8s]
+            ZAP[OWASP ZAP<br/>DAST Scan]
+        end
+    end
+
+    subgraph Runtime["Runtime"]
+        K8S_CLUSTER[(Kubernetes<br/>Cluster)]
+        APP -->|runs as| K8S_CLUSTER
+        ZAP -->|scans| K8S_CLUSTER
+    end
+
+    Source --> CI
+    CI --> Runtime
 ```
 
-| Stage | Tool | Type | What It Does |
-|-------|------|------|-------------|
-| 1 | SonarQube | SCA/SAST | Code quality, code smells, security hotspots |
-| 2 | pytest | Testing | Unit test execution with coverage |
-| 3 | mutmut | Testing | Mutation testing — verifies test effectiveness |
-| 4 | pip-audit | SCA | Scans Python dependencies for known CVEs |
-| 5 | OPA (Dockerfile) | Policy-as-Code | Enforces Dockerfile security best practices |
-| 6 | Trivy (Base) | Image Scan | Scans the base image (python:3.11-slim) for CVEs |
-| 7 | Docker Build | Build | Builds and pushes the application image |
-| 8 | Trivy (Final) | Image Scan | Scans the final application image for CVEs |
-| 9 | Trivy (Config) | Config Scan | Scans Kubernetes manifests for misconfigurations |
-| 10 | OPA (K8s) | Policy-as-Code | Enforces Kubernetes security policies |
-| 11 | kubectl | Deploy | Deploys the application to Kubernetes |
-| 12 | OWASP ZAP | DAST | Dynamically scans the running application for vulnerabilities |
+### Pipeline Flow
+
+```mermaid
+flowchart LR
+    A[Push to main] --> B[Stage 1: SonarQube]
+    B --> C[Stage 2: pytest]
+    C --> D[Stage 3: mutmut]
+    D --> E[Stage 4: pip-audit]
+    E --> F[Stage 5: OPA Dockerfile]
+    F --> G[Stage 6: Trivy Base Image]
+    G --> H[Stage 7: Build & Push]
+    H --> I[Stage 8: Trivy Final Image]
+    I --> J[Stage 9: Trivy K8s Config]
+    J --> K[Stage 10: OPA K8s Policy]
+    K --> L[Stage 11: Deploy to K8s]
+    L --> M[Stage 12: OWASP ZAP DAST]
+```
+
+### Security Layers
+
+```mermaid
+graph TB
+    subgraph ShiftLeft["Shift Left — Catch Issues Early"]
+        S1[Source Code<br/>SonarQube]
+        S2[Unit Tests<br/>pytest + mutmut]
+        S3[Dependencies<br/>pip-audit]
+    end
+
+    subgraph Container["Container Security"]
+        C1[Dockerfile Policy<br/>OPA]
+        C2[Base Image CVEs<br/>Trivy]
+        C3[Final Image CVEs<br/>Trivy]
+    end
+
+    subgraph Orchestration["Orchestration Security"]
+        O1[K8s Misconfigs<br/>Trivy Config]
+        O2[K8s Policies<br/>OPA]
+    end
+
+    subgraph Runtime["Runtime Security"]
+        R1[DAST<br/>OWASP ZAP]
+    end
+
+    S1 --> C1
+    S2 --> C2
+    S3 --> C3
+    C1 --> O1
+    C2 --> O2
+    C3 --> R1
+    O1 --> R1
+    O2 --> R1
+```
+
+---
+
+## Tools You'll Use
+
+| Tool | Category | What It Scans | Open Source? |
+|------|----------|--------------|:------------:|
+| [SonarQube](https://www.sonarqube.org/) | SAST/SCA | Source code quality, bugs, vulnerabilities | ✅ |
+| [pytest](https://docs.pytest.org/) | Testing | Unit test execution | ✅ |
+| [mutmut](https://github.com/boxed/mutmut) | Testing | Test effectiveness via mutation | ✅ |
+| [pip-audit](https://pypi.org/project/pip-audit/) | SCA | Python dependency CVEs | ✅ |
+| [OPA](https://www.openpolicyagent.org/) | Policy-as-Code | Dockerfile & K8s compliance | ✅ |
+| [Trivy](https://trivy.dev/) | Image/Config | Docker images & K8s misconfigs | ✅ |
+| [OWASP ZAP](https://www.zaproxy.org/) | DAST | Running application vulnerabilities | ✅ |
 
 ---
 
@@ -98,11 +210,13 @@ Code Push → SonarQube → pytest → mutmut → pip-audit → OPA(Dockerfile)
 | 3 | Add mutation testing | 20 min | Beginner |
 | 4 | Run dependency scans | 10 min | Beginner |
 | 5 | Build a Docker image | 15 min | Intermediate |
-| 6 | Write OPA policies | 30 min | Intermediate |
+| 6 | Write and test OPA policies | 30 min | Intermediate |
 | 7 | Scan images with Trivy | 15 min | Intermediate |
 | 8 | Write K8s manifests + OPA | 30 min | Intermediate |
-| 9 | Run full pipeline in CI | 20 min | Advanced |
-| 10 | Add OWASP ZAP DAST | 30 min | Advanced |
+| 9 | Build the pipeline (stages 1-4) | 30 min | Advanced |
+| 10 | Add container security stages | 30 min | Advanced |
+| 11 | Add K8s and DAST stages | 30 min | Advanced |
+| 12 | Optimize and add reporting | Ongoing | Expert |
 
 ---
 
@@ -116,7 +230,8 @@ Code Push → SonarQube → pytest → mutmut → pip-audit → OPA(Dockerfile)
 | [Docker](https://docs.docker.com/get-docker/) | Build and scan container images |
 | [Trivy](https://github.com/aquasecurity/trivy/releases) | Image and config vulnerability scanner |
 | [OPA](https://www.openpolicyagent.org/downloads/) | Open Policy Agent for policy-as-code |
-| [Make](https://www.gnu.org/software/make/) | Run pipeline stages locally (optional) |
+| [kubectl](https://kubernetes.io/docs/tasks/tools/) | Deploy to Kubernetes (for stages 11-12) |
+| [Make](https://www.gnu.org/software/make/) | Run pipeline stages locally |
 
 ### For CI/CD Pipeline
 
@@ -132,28 +247,27 @@ Code Push → SonarQube → pytest → mutmut → pip-audit → OPA(Dockerfile)
 
 ```
 devsecops-project/
-├── .github/
-│   └── workflows/
-│       └── devsecops.yml          # Full 12-stage CI/CD pipeline
 ├── app/
 │   ├── __init__.py
-│   ├── main.py                    # FastAPI application
+│   ├── main.py                    # FastAPI application (3 endpoints)
 │   └── tests/
 │       ├── __init__.py
-│       └── test_main.py           # Unit tests
+│       └── test_main.py           # 8 unit tests
 ├── k8s/
 │   ├── deployment.yaml            # Kubernetes Deployment manifest
 │   └── service.yaml               # Kubernetes Service manifest
 ├── policy/
 │   ├── docker/
-│   │   └── docker-policy.rego     # OPA policy for Dockerfiles
+│   │   └── docker-policy.rego     # OPA policy for Dockerfiles (4 rules)
 │   └── k8s/
-│       └── k8s-policy.rego        # OPA policy for K8s manifests
+│       └── k8s-policy.rego        # OPA policy for K8s manifests (6 rules)
 ├── Dockerfile                     # Multi-stage Docker build
 ├── Makefile                       # Local pipeline commands
 ├── requirements.txt               # Python dependencies
 └── README.md                      # This file
 ```
+
+> **Your job:** Create `.github/workflows/` (or equivalent) and write the pipeline YAML.
 
 ---
 
@@ -189,35 +303,42 @@ The API is available at `http://localhost:8000`.
 make full-scan
 ```
 
-This runs all 12 pipeline stages locally, giving you the same experience as the CI pipeline.
+This runs all 12 pipeline stages locally. Use this to practice each stage before writing the pipeline.
 
 ---
 
-## Pipeline Deep Dive
+## The 12 Pipeline Stages — Build Your Own
+
+Each stage below explains **what** to do, **how** to do it, and **why** it matters. Your job is to implement each stage in your CI/CD pipeline file.
 
 ### Stage 1: Code Quality — SonarQube
 
 **Tool:** [SonarQube](https://www.sonarqube.org/) / [SonarCloud](https://sonarcloud.io/)
 
-SonarQube analyzes your code for:
-- **Bugs** — Logic errors that could cause failures
-- **Vulnerabilities** — Security weaknesses (SQL injection, XSS, etc.)
-- **Code Smells** — Maintainability issues
-- **Security Hotspots** — Code that needs manual review
+SonarQube analyzes your code for bugs, vulnerabilities, and code smells. It provides a quality gate that can block your pipeline.
 
-**How it works in the pipeline:**
+#### What to implement:
 
 ```yaml
-- uses: SonarSource/sonarqube-scan-action@v3
+# TODO: Add SonarQube scan step
+- name: Run SonarQube Scan
+  uses: SonarSource/sonarqube-scan-action@v3
   env:
     SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
     SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
 ```
 
-**What to learn:**
-- How to configure quality gates
-- Understanding technical debt and code coverage metrics
-- Fixing common security vulnerabilities identified by SonarQube
+#### Why it matters:
+- Catches security vulnerabilities in your source code (SQL injection, XSS, hardcoded secrets)
+- Measures code coverage and technical debt
+- Provides a quality gate you can configure to block merges
+
+#### Your task:
+1. Sign up for [SonarCloud](https://sonarcloud.io/) (free for open source)
+2. Import this repository
+3. Generate a token and add it as a GitHub secret (`SONAR_TOKEN`)
+4. Add the scan step to your pipeline
+5. Configure a quality gate that blocks on new vulnerabilities
 
 ---
 
@@ -225,20 +346,26 @@ SonarQube analyzes your code for:
 
 **Tool:** [pytest](https://docs.pytest.org/)
 
-Unit tests verify that each function and endpoint works correctly. This pipeline runs tests across **three Python versions** (3.10, 3.11, 3.12) to ensure compatibility.
+Unit tests verify that each function and endpoint works correctly. This project already includes 8 tests in `app/tests/test_main.py`.
 
-**Example test:**
+#### What to implement:
 
-```python
-def test_health_returns_200():
-    response = client.get("/health")
-    assert response.status_code == 200
+```yaml
+# TODO: Add pytest step
+- name: Run unit tests with coverage
+  run: pytest app/tests/ -v --cov=app --cov-report=xml --cov-report=html
 ```
 
-**What to learn:**
-- Writing effective unit tests with pytest
-- Test fixtures and parametrization
-- Coverage reporting and thresholds
+#### Why it matters:
+- Ensures new code doesn't break existing functionality
+- Code coverage reports show which parts of the code are untested
+- Foundation for mutation testing (Stage 3)
+
+#### Your task:
+1. Run `pytest app/tests/ -v` locally to see the tests pass
+2. Add the test step to your pipeline
+3. Configure it to run across multiple Python versions (3.10, 3.11, 3.12)
+4. Upload coverage reports as pipeline artifacts
 
 ---
 
@@ -246,18 +373,39 @@ def test_health_returns_200():
 
 **Tool:** [mutmut](https://github.com/boxed/mutmut)
 
-Mutation testing is a **meta-testing** technique. It:
-1. Makes small changes (mutations) to your production code
-2. Runs your tests against the mutated code
-3. If tests **fail** — the mutation was "killed" (good!)
-4. If tests **pass** — the mutation "survived" (bad! your tests missed it)
+Mutation testing checks if your tests can actually catch bugs. It makes small changes to your code (mutations) and verifies that your tests fail — proving your tests are effective.
 
-**Example:** If your code has `if x > 0`, a mutation changes it to `if x >= 0`. If your tests don't catch this change, they're not thorough enough.
+#### How it works:
 
-**What to learn:**
-- Why 100% code coverage ≠ good tests
-- How to write tests that actually catch bugs
-- Using mutation score as a quality metric
+```mermaid
+flowchart LR
+    A[Original Code] --> B{Your Tests<br/>Pass?}
+    B -->|Yes| C[Mutation Survived!<br/>Tests are weak]
+    B -->|No| D[Mutation Killed!<br/>Tests are strong]
+    A -->|mutmut changes| E[Mutated Code]
+    E --> F{Your Tests<br/>Pass?}
+    F -->|Yes| G[Mutation Survived!]
+    F -->|No| H[Mutation Killed!]
+```
+
+#### What to implement:
+
+```yaml
+# TODO: Add mutmut step
+- name: Run mutation testing
+  run: mutmut run --paths-to-mutate=app --no.cleanup
+```
+
+#### Why it matters:
+- 100% code coverage does NOT mean your tests are good
+- Mutation testing proves your tests can actually detect bugs
+- A mutation score below 50% means most bugs will go undetected
+
+#### Your task:
+1. Run `mutmut run --paths-to-mutate=app --no.cleanup` locally
+2. See how many mutations survive (your tests missed them)
+3. Try to write a test that kills a surviving mutation
+4. Add mutmut to your pipeline with a minimum score threshold
 
 ---
 
@@ -265,16 +413,26 @@ Mutation testing is a **meta-testing** technique. It:
 
 **Tool:** [pip-audit](https://pypi.org/project/pip-audit/)
 
-Scans your Python dependencies against the [Python Packaging Advisory Database (PYAD)](https://pypi.org/simple/pip-audit/) to find known vulnerabilities.
+Scans your Python dependencies against the Python Packaging Advisory Database to find known vulnerabilities.
 
-```bash
-pip-audit -r requirements.txt --strict
+#### What to implement:
+
+```yaml
+# TODO: Add pip-audit step
+- name: Scan for vulnerable dependencies
+  run: pip-audit -r requirements.txt --strict
 ```
 
-**What to learn:**
-- Supply chain security — your dependencies are your attack surface
-- Understanding CVEs (Common Vulnerabilities and Exposures)
-- Dependency pinning and update strategies
+#### Why it matters:
+- Your dependencies are your attack surface
+- A single vulnerable library can compromise your entire application
+- Supply chain attacks are on the rise
+
+#### Your task:
+1. Run `pip-audit -r requirements.txt` locally
+2. See if any dependencies have known CVEs
+3. Add pip-audit to your pipeline with `--strict` to block on findings
+4. Research how to fix any vulnerabilities found
 
 ---
 
@@ -282,7 +440,7 @@ pip-audit -r requirements.txt --strict
 
 **Tool:** [Open Policy Agent (OPA)](https://www.openpolicyagent.org/)
 
-OPA enforces policies as code. This policy checks that your Dockerfile follows security best practices:
+OPA enforces security policies as code. The file `policy/docker/docker-policy.rego` contains 4 rules:
 
 | Rule | Description |
 |------|-------------|
@@ -291,19 +449,35 @@ OPA enforces policies as code. This policy checks that your Dockerfile follows s
 | **Non-root user** | Must set a `USER` instruction |
 | **No ADD** | Must use `COPY` instead of `ADD` |
 
-**The policy file (`policy/docker/docker-policy.rego`):**
+#### How to test locally:
 
-```rego
-deny[msg] {
-    not any(input.steps[_].instruction == "HEALTHCHECK")
-    msg := "Dockerfile must include a HEALTHCHECK instruction"
-}
+```bash
+# Parse Dockerfile to JSON
+python -c "
+import json
+steps = []
+for line in open('Dockerfile'):
+    line = line.strip()
+    if not line or line.startswith('#'): continue
+    parts = line.split(None, 1)
+    steps.append({'instruction': parts[0].upper(), 'args': parts[1] if len(parts) > 1 else ''})
+json.dump({'steps': steps}, open('dockerfile-parsed.json','w'), indent=2)
+"
+
+# Run OPA policy check
+opa eval -d policy/docker/docker-policy.rego -i dockerfile-parsed.json "data.docker.deny"
 ```
 
-**What to learn:**
-- Rego — the OPA policy language
-- Policy-as-code — treating security rules like application code
-- Shifting security left — catching Docker issues before build
+#### Why it matters:
+- Policy-as-code means security rules are version-controlled and reviewed
+- Catches Docker security issues before the image is even built
+- Enforces organizational standards consistently
+
+#### Your task:
+1. Read `policy/docker/docker-policy.rego` — understand each rule
+2. Run the OPA check locally — it should pass (the Dockerfile is compliant)
+3. **Challenge:** Modify the Dockerfile to violate a rule, then run OPA again to see it fail
+4. Add the OPA check to your pipeline
 
 ---
 
@@ -311,29 +485,58 @@ deny[msg] {
 
 **Tool:** [Trivy](https://trivy.dev/)
 
-Trivy scans the **base image** (`python:3.11-slim`) for known vulnerabilities **before** your code is even added. This teaches you to choose secure base images.
+Trivy scans the **base image** (`python:3.11-slim`) for known vulnerabilities before your code is added.
 
-```bash
-trivy image python:3.11-slim --severity HIGH,CRITICAL
+#### What to implement:
+
+```yaml
+# TODO: Add Trivy base image scan
+- name: Scan base image for CVEs
+  run: trivy image python:3.11-slim --severity HIGH,CRITICAL --exit-code 1
 ```
 
-**What to learn:**
-- Why base images matter for security
-- Comparing base images (slim vs alpine vs distroless)
-- Understanding CVE databases and vulnerability scoring (CVSS)
+#### Why it matters:
+- A vulnerable base image infects everything built on top of it
+- Some base images have hundreds of known CVEs
+- Choosing the right base image is a critical security decision
+
+#### Your task:
+1. Run `trivy image python:3.11-slim --severity HIGH,CRITICAL` locally
+2. Compare with `trivy image python:3.11-alpine` — which has fewer CVEs?
+3. Add the scan to your pipeline with `--exit-code 1` to block on findings
+4. Research which base images are considered "secure"
 
 ---
 
 ### Stage 7: Build & Push
 
-**Tool:** Docker BuildKit + GitHub Container Registry (GHCR)
+**Tool:** Docker BuildKit + Container Registry
 
-Builds the Docker image and pushes it to the registry. Uses multi-stage builds for smaller, more secure images.
+Builds the Docker image using the multi-stage `Dockerfile` and pushes it to a registry.
 
-**What to learn:**
-- Multi-stage Docker builds
-- Docker layer caching for faster builds
-- Image tagging strategies (semantic versioning, SHA, latest)
+#### What to implement:
+
+```yaml
+# TODO: Add Docker build and push
+- name: Build and push Docker image
+  uses: docker/build-push-action@v6
+  with:
+    context: .
+    file: ./Dockerfile
+    push: true
+    tags: ghcr.io/${{ github.repository }}:latest
+```
+
+#### Why it matters:
+- Multi-stage builds produce smaller, more secure images
+- Immutable artifacts — the same image moves through all environments
+- Pushing to a registry enables consistent deployment
+
+#### Your task:
+1. Run `docker build -t devsecops-project:latest .` locally
+2. Run `docker run -p 8000:8000 devsecops-project:latest` and test the endpoints
+3. Add the build step to your pipeline
+4. Configure it to push to GitHub Container Registry (GHCR) or Docker Hub
 
 ---
 
@@ -341,16 +544,26 @@ Builds the Docker image and pushes it to the registry. Uses multi-stage builds f
 
 **Tool:** [Trivy](https://trivy.dev/)
 
-Scans the **final built image** for vulnerabilities in both your application code and its dependencies.
+Scans the **final built image** for vulnerabilities in both the base image and your application dependencies.
 
-```bash
-trivy image ghcr.io/org/repo:latest --severity HIGH,CRITICAL
+#### What to implement:
+
+```yaml
+# TODO: Add Trivy final image scan
+- name: Scan final image for CVEs
+  run: trivy image ghcr.io/org/repo:latest --severity HIGH,CRITICAL --exit-code 1
 ```
 
-**What to learn:**
-- The difference between base image scan and final image scan
-- Understanding Trivy output (package name, version, CVE, severity)
-- Setting severity thresholds to block the pipeline
+#### Why it matters:
+- The final image may contain vulnerabilities not present in the base image alone
+- Your application dependencies may introduce new CVEs
+- This is the last chance to catch image issues before deployment
+
+#### Your task:
+1. After building the image, run `trivy image devsecops-project:latest` locally
+2. Compare the output with the base image scan (Stage 6) — what new CVEs appeared?
+3. Add the scan to your pipeline after the build step
+4. Configure it to output results in SARIF format for GitHub Security tab
 
 ---
 
@@ -358,20 +571,26 @@ trivy image ghcr.io/org/repo:latest --severity HIGH,CRITICAL
 
 **Tool:** [Trivy](https://trivy.dev/) (Config Scan mode)
 
-Scans Kubernetes manifests for misconfigurations:
-- Running containers as root
-- Missing resource limits
-- Privileged containers
-- Host network access
+Scans Kubernetes manifests for misconfigurations that could create security vulnerabilities.
 
-```bash
-trivy config ./k8s/ --severity HIGH,CRITICAL
+#### What to implement:
+
+```yaml
+# TODO: Add Trivy K8s manifest scan
+- name: Scan K8s manifests for misconfigs
+  run: trivy config ./k8s/ --severity HIGH,CRITICAL --exit-code 1
 ```
 
-**What to learn:**
-- Common Kubernetes security misconfigurations
-- The principle of least privilege in K8s
-- Using `kubectl --dry-run` to validate manifests
+#### Why it matters:
+- Misconfigured K8s manifests are a leading cause of cloud breaches
+- Common issues: privileged containers, missing resource limits, host network access
+- Scanning manifests catches issues before they reach production
+
+#### Your task:
+1. Run `trivy config ./k8s/` locally
+2. Review the `k8s/deployment.yaml` — it's already hardened
+3. **Challenge:** Create a bad manifest (e.g., `privileged: true`) and scan it
+4. Add the scan to your pipeline
 
 ---
 
@@ -379,7 +598,7 @@ trivy config ./k8s/ --severity HIGH,CRITICAL
 
 **Tool:** [Open Policy Agent (OPA)](https://www.openpolicyagent.org/)
 
-Enforces Kubernetes security policies using Rego:
+Enforces Kubernetes security policies using Rego. The file `policy/k8s/k8s-policy.rego` contains 6 rules:
 
 | Rule | Description |
 |------|-------------|
@@ -390,10 +609,22 @@ Enforces Kubernetes security policies using Rego:
 | **Drop capabilities** | Containers must drop ALL capabilities |
 | **No privilege escalation** | Must set `allowPrivilegeEscalation: false` |
 
-**What to learn:**
-- Writing Rego policies for Kubernetes
-- Comparing Trivy config scan vs OPA policy enforcement
-- Building custom compliance checks
+#### How to test locally:
+
+```bash
+opa eval -d policy/k8s/k8s-policy.rego -i k8s/deployment.yaml "data.k8s_security.deny"
+```
+
+#### Why it matters:
+- OPA policies are version-controlled and reviewed like application code
+- Enforces organizational security standards across all teams
+- Can be integrated into admission controllers for runtime enforcement
+
+#### Your task:
+1. Read `policy/k8s/k8s-policy.rego` — understand each rule
+2. Run the OPA check locally against `k8s/deployment.yaml` — it should pass
+3. **Challenge:** Remove the resource limits from the deployment and run OPA again
+4. Add the OPA check to your pipeline
 
 ---
 
@@ -403,10 +634,28 @@ Enforces Kubernetes security policies using Rego:
 
 Deploys the application to a Kubernetes cluster using the manifests in `k8s/`.
 
-**What to learn:**
-- Kubernetes Deployment and Service resources
-- Rolling updates and rollback strategies
-- Environment-based deployments (staging → production)
+#### What to implement:
+
+```yaml
+# TODO: Add Kubernetes deploy step
+- name: Deploy to Kubernetes
+  run: |
+    kubectl apply -f k8s/deployment.yaml
+    kubectl apply -f k8s/service.yaml
+    kubectl rollout status deployment/devsecops-project --timeout=120s
+```
+
+#### Why it matters:
+- Automated deployment ensures consistency across environments
+- Rolling updates provide zero-downtime deployments
+- Rollback capability is essential for production safety
+
+#### Your task:
+1. Set up a local Kubernetes cluster (Minikube or Kind)
+2. Configure `kubectl` to connect to it
+3. Run `kubectl apply -f k8s/` manually
+4. Add the deploy step to your pipeline (only on `main` branch)
+5. Add a `kubectl get pods` verification step
 
 ---
 
@@ -414,20 +663,115 @@ Deploys the application to a Kubernetes cluster using the manifests in `k8s/`.
 
 **Tool:** [OWASP ZAP](https://www.zaproxy.org/)
 
-DAST (Dynamic Application Security Testing) scans the **running application** for vulnerabilities like:
-- SQL Injection
-- Cross-Site Scripting (XSS)
-- Insecure authentication
-- Security misconfigurations
+DAST (Dynamic Application Security Testing) scans the **running application** for vulnerabilities like SQL injection, XSS, and insecure authentication.
 
-```bash
-zap-baseline.py -t http://your-app:80
+#### What to implement:
+
+```yaml
+# TODO: Add OWASP ZAP DAST scan
+- name: Run OWASP ZAP Baseline Scan
+  uses: zaproxy/action-baseline@v0.11.0
+  with:
+    target: 'http://devsecops-project:80'
 ```
 
-**What to learn:**
-- The difference between SAST (static) and DAST (dynamic) testing
-- How ZAP's baseline scan works
-- Interpreting DAST reports and fixing identified issues
+#### Why it matters:
+- SAST tools analyze code; DAST tools analyze the running application
+- DAST catches runtime vulnerabilities that static analysis misses
+- OWASP ZAP is the world's most popular DAST tool
+
+#### Your task:
+1. Deploy the application to a local cluster (Minikube/Kind)
+2. Run `zap-baseline.py -t http://your-app:80` locally
+3. Review the ZAP report — what vulnerabilities did it find?
+4. Add the ZAP scan to your pipeline (runs after deployment)
+
+---
+
+## Your Pipeline Starter Template
+
+Here's a skeleton to get you started. Fill in each `TODO` with the implementation from the stages above.
+
+```yaml
+name: DevSecOps Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  # ── Stage 1: Code Quality ──────────────────────────────────
+  code-quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # TODO: Add SonarQube scan
+
+  # ── Stage 2: Unit Tests ────────────────────────────────────
+  unit-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ['3.10', '3.11', '3.12']
+    steps:
+      - uses: actions/checkout@v4
+      # TODO: Add pytest step
+
+  # ── Stage 3: Mutation Testing ──────────────────────────────
+  mutation-testing:
+    runs-on: ubuntu-latest
+    needs: [unit-tests]
+    steps:
+      - uses: actions/checkout@v4
+      # TODO: Add mutmut step
+
+  # ── Stage 4: Dependency Scan ───────────────────────────────
+  dependency-scan:
+    runs-on: ubuntu-latest
+    needs: [unit-tests]
+    steps:
+      - uses: actions/checkout@v4
+      # TODO: Add pip-audit step
+
+  # ── Stage 5-6: Container Security ──────────────────────────
+  container-security:
+    runs-on: ubuntu-latest
+    needs: [dependency-scan]
+    steps:
+      - uses: actions/checkout@v4
+      # TODO: Add OPA Dockerfile check
+      # TODO: Add Trivy base image scan
+
+  # ── Stage 7-8: Build & Image Scan ──────────────────────────
+  build-and-scan:
+    runs-on: ubuntu-latest
+    needs: [container-security]
+    steps:
+      - uses: actions/checkout@v4
+      # TODO: Add Docker build & push
+      # TODO: Add Trivy final image scan
+
+  # ── Stage 9-10: K8s Security ───────────────────────────────
+  k8s-security:
+    runs-on: ubuntu-latest
+    needs: [build-and-scan]
+    steps:
+      - uses: actions/checkout@v4
+      # TODO: Add Trivy K8s config scan
+      # TODO: Add OPA K8s policy check
+
+  # ── Stage 11-12: Deploy & DAST ─────────────────────────────
+  deploy-and-dast:
+    runs-on: ubuntu-latest
+    needs: [k8s-security]
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+      # TODO: Add kubectl deploy
+      # TODO: Add OWASP ZAP DAST scan
+```
 
 ---
 
@@ -451,7 +795,7 @@ To run the full pipeline, configure these secrets in your repository:
 
 | Secret | Purpose | How to Get |
 |--------|---------|-----------|
-| `SONAR_TOKEN` | Authenticate with SonarCloud | [sonarcloud.io](https://sonarcloud.io/account/security/) |
+| `SONAR_TOKEN` | Authenticate with SonarCloud | [sonarcloud.io/account/security](https://sonarcloud.io/account/security) |
 | `SONAR_HOST_URL` | SonarCloud URL | `https://sonarcloud.io` |
 | `KUBE_CONFIG` | Kubernetes cluster access | Base64-encoded kubeconfig |
 
@@ -462,21 +806,35 @@ To run the full pipeline, configure these secrets in your repository:
 ### Security Shift Left
 > Catch security issues as early as possible. The cost to fix a vulnerability increases exponentially the later it's found.
 
-```
-Development → CI → Staging → Production
-     ↑              ↑          ↑           ↑
-   OPA           Trivy      ZAP         Monitoring
+```mermaid
+gantt
+    title Cost to Fix Security Issues by Stage
+    dateFormat  YYYY
+    axisFormat  %Y
+
+    section Development
+    Fix in Code          :2024, 1
+    Fix in Build         :2024, 5
+
+    section Testing
+    Fix in Staging       :2024, 25
+
+    section Production
+    Fix in Production    :2024, 100
+
+    section Post-Breach
+    Fix After Breach     :2024, 500
 ```
 
 ### Defense in Depth
 > No single tool catches everything. Layer multiple security checks.
 
-```
-Code Layer:     SonarQube + mutmut
-Dependency:     pip-audit
-Container:      OPA (Dockerfile) + Trivy (image)
-Orchestration:  Trivy (config) + OPA (K8s)
-Runtime:        OWASP ZAP (DAST)
+```mermaid
+graph LR
+    A[Code Layer<br/>SonarQube + mutmut] --> B[Dependency Layer<br/>pip-audit]
+    B --> C[Container Layer<br/>OPA + Trivy]
+    C --> D[Orchestration Layer<br/>Trivy + OPA]
+    D --> E[Runtime Layer<br/>OWASP ZAP]
 ```
 
 ### Fail Fast, Fail Hard
@@ -497,7 +855,7 @@ Runtime:        OWASP ZAP (DAST)
 Contributions are welcome! Ideas for contributions:
 
 - Add more OPA policies for different tools
-- Include additional security scanners (Semgrep, Checkov, etc.)
+- Include additional security scanners (Semgrep, Checkov, Grype, etc.)
 - Add integration tests for the K8s deployment
 - Create a Helm chart for the application
 - Add a GitLab CI or Jenkins pipeline variant
