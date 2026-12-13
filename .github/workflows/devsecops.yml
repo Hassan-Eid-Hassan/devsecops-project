@@ -1,0 +1,454 @@
+# ─────────────────────────────────────────────────────────────────
+# DevSecOps CI/CD Pipeline — GitHub Actions
+# ─────────────────────────────────────────────────────────────────
+#
+# This pipeline implements a comprehensive DevSecOps workflow:
+#   1. Code Quality    → SonarQube
+#   2. Unit Tests      → pytest
+#   3. Mutation Tests  → mutmut
+#   4. Dependency Scan → pip-audit
+#   5. Dockerfile Scan → OPA (Open Policy Agent)
+#   6. Base Image Scan → Trivy (CVE scan)
+#   7. Build & Push   → Docker image to registry
+#   8. Final Image Scan→ Trivy (CVE scan)
+#   9. K8s Manifests  → Trivy (misconfig scan)
+#  10. K8s Policy     → OPA (compliance check)
+#  11. Deploy         → Kubernetes cluster
+#  12. DAST           → OWASP ZAP (dynamic scanning)
+#
+# ─────────────────────────────────────────────────────────────────
+
+name: DevSecOps Pipeline
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+# Cancel in-progress runs for the same branch
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+  PYTHON_VERSION: '3.11'
+
+permissions:
+  contents: read
+  security-events: write
+  packages: write
+
+jobs:
+  # ────────────────────────────────────────────────────────────
+  # Job 1: Code Quality — SonarQube Scan
+  # ────────────────────────────────────────────────────────────
+  #
+  # Prerequisites: Self-hosted runner with SonarQube Server/Cloud
+  # Alternatively, use SonarCloud (free for open source)
+  #
+  code-quality:
+    name: Code Quality (SonarQube)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Required for SonarQube full analysis
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install sonar-scanner
+
+      - name: Run SonarQube Scan
+        uses: SonarSource/sonarqube-scan-action@v3
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+
+      # Optional: Upload coverage report
+      - name: Upload coverage to SonarQube
+        run: |
+          pip install pytest-cov
+          pytest --cov=app --cov-report=xml
+        if: github.event_name == 'push'
+
+  # ────────────────────────────────────────────────────────────
+  # Job 2: Unit Tests
+  # ────────────────────────────────────────────────────────────
+  unit-tests:
+    name: Unit Tests (pytest)
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ['3.10', '3.11', '3.12']
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest-cov
+
+      - name: Run unit tests with coverage
+        run: |
+          pytest app/tests/ -v --cov=app --cov-report=xml --cov-report=html
+        continue-on-error: false
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-python-${{ matrix.python-version }}
+          path: coverage.xml
+          retention-days: 7
+
+  # ────────────────────────────────────────────────────────────
+  # Job 3: Mutation Testing
+  # ────────────────────────────────────────────────────────────
+  #
+  # Mutation testing checks if your tests can actually catch bugs.
+  # It introduces small changes (mutations) in your code and
+  # verifies that tests fail — proving test effectiveness.
+  #
+  mutation-testing:
+    name: Mutation Testing (mutmut)
+    runs-on: ubuntu-latest
+    needs: [unit-tests]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install mutmut pytest
+
+      - name: Run mutation testing
+        run: |
+          mutmut run --paths-to-mutate=app --no.cleanup
+        continue-on-error: true  # Report results but don't fail CI yet
+
+      - name: Show mutation results
+        run: mutmut results
+
+      - name: Fail if mutation score is too low
+        run: |
+          SCORE=$(mutmut results | grep -oP '(\d+)/\d+ (\d+)%' | grep -oP '\d+%' | tr -d '%')
+          echo "Mutation score: ${SCORE}%"
+          if [ "${SCORE}" -lt 50 ]; then
+            echo "::error::Mutation score ${SCORE}% is below the 50% threshold"
+            exit 1
+          fi
+
+  # ────────────────────────────────────────────────────────────
+  # Job 4: Dependency Vulnerability Scan
+  # ────────────────────────────────────────────────────────────
+  dependency-scan:
+    name: Dependency Scan (pip-audit)
+    runs-on: ubuntu-latest
+    needs: [unit-tests]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pip-audit
+
+      - name: Install app dependencies
+        run: pip install -r requirements.txt
+
+      - name: Scan for vulnerable dependencies
+        run: |
+          pip-audit -r requirements.txt --strict
+        continue-on-error: false
+
+      - name: Scan installed packages
+        run: |
+          pip-audit --strict
+
+  # ────────────────────────────────────────────────────────────
+  # Job 5: Docker Image Build & Security Scanning
+  # ────────────────────────────────────────────────────────────
+  docker-security:
+    name: Docker Security Scans
+    runs-on: ubuntu-latest
+    needs: [dependency-scan]
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image-tag: ${{ steps.meta.outputs.tags }}
+    steps:
+      # ── Step 5a: OPA Policy Check on Dockerfile ──────────────
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Parse Dockerfile for OPA
+        id: parse-dockerfile
+        run: |
+          # Convert Dockerfile to JSON format for OPA
+          docker build -f Dockerfile --target builder -o /tmp/docker-parse . 2>/dev/null || true
+          # Use a simple parser to create JSON representation
+          python -c "
+          import json, re
+
+          steps = []
+          with open('Dockerfile') as f:
+              for line in f:
+                  line = line.strip()
+                  if not line or line.startswith('#'):
+                      continue
+                  parts = line.split(None, 1)
+                  instruction = parts[0].upper()
+                  args = parts[1] if len(parts) > 1 else ''
+                  steps.append({'instruction': instruction, 'args': args})
+
+          with open('dockerfile-parsed.json', 'w') as f:
+              json.dump({'steps': steps}, f, indent=2)
+          "
+
+      - name: Install OPA
+        run: |
+          curl -L https://openpolicyagent.org/downloads/v0.68.0/opa_linux_amd64_static -o opa
+          chmod +x opa
+
+      - name: Run OPA policy check on Dockerfile
+        run: |
+          ./opa eval \
+            -d policy/docker/docker-policy.rego \
+            -i dockerfile-parsed.json \
+            "data.docker.deny" \
+            --format=pretty
+
+      - name: Fail if Dockerfile policy violations found
+        run: |
+          VIOLATIONS=$(./opa eval \
+            -d policy/docker/docker-policy.rego \
+            -i dockerfile-parsed.json \
+            "count(data.docker.deny)" \
+            --format=json | tr -d '[]"')
+          echo "Dockerfile OPA violations: $VIOLATIONS"
+          if [ "$VIOLATIONS" -gt 0 ]; then
+            echo "::error::Dockerfile policy check failed with $VIOLATIONS violations"
+            exit 1
+          fi
+
+      # ── Step 5b: Build Docker Image ──────────────────────────
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Container Registry
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=sha,prefix=
+            type=semver,pattern={{version}}
+            type=raw,value=latest,enable={{is_default}}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: ${{ github.event_name == 'push' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # ── Step 5c: Trivy Scan — Base Image ────────────────────
+      - name: Run Trivy vulnerability scan on base image
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+          format: 'table'
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: 'CRITICAL,HIGH'
+          scan-type: 'image'
+
+      # ── Step 5d: Trivy Scan — Final Image ───────────────────
+      - name: Run Trivy vulnerability scan on final image
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+          format: 'table'
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: 'CRITICAL,HIGH'
+          scan-type: 'image'
+
+      - name: Upload Trivy scan results to GitHub Security tab
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: 'trivy-results.sarif'
+
+  # ────────────────────────────────────────────────────────────
+  # Job 6: Kubernetes Manifest Security Scans
+  # ────────────────────────────────────────────────────────────
+  k8s-security:
+    name: Kubernetes Security Scans
+    runs-on: ubuntu-latest
+    needs: [docker-security]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # ── Step 6a: Trivy — K8s Manifest Misconfiguration ───────
+      - name: Run Trivy K8s manifest scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: 'config'
+          scan-ref: './k8s'
+          format: 'table'
+          exit-code: '1'
+          severity: 'HIGH,CRITICAL'
+
+      # ── Step 6b: OPA — K8s Policy Compliance ────────────────
+      - name: Install OPA
+        run: |
+          curl -L https://openpolicyagent.org/downloads/v0.68.0/opa_linux_amd64_static -o opa
+          chmod +x opa
+
+      - name: Run OPA policy check on Kubernetes manifests
+        run: |
+          # Scan deployment.yaml
+          echo "=== Checking deployment.yaml ==="
+          ./opa eval \
+            -d policy/k8s/k8s-policy.rego \
+            -i k8s/deployment.yaml \
+            "data.k8s_security.deny" \
+            --format=pretty
+
+          # Validate no violations
+          VIOLATIONS=$(./opa eval \
+            -d policy/k8s/k8s-policy.rego \
+            -i k8s/deployment.yaml \
+            "count(data.k8s_security.deny)" \
+            --format=json | tr -d '[]"')
+
+          echo "K8s OPA violations: $VIOLATIONS"
+          if [ "$VIOLATIONS" -gt 0 ]; then
+            echo "::error::Kubernetes manifest policy check failed with $VIOLATIONS violations"
+            exit 1
+          fi
+
+  # ────────────────────────────────────────────────────────────
+  # Job 7: Deploy to Kubernetes
+  # ────────────────────────────────────────────────────────────
+  #
+  # Prerequisites: KUBE_CONFIG or kubeconfig secret set in GitHub Secrets
+  #
+  deploy:
+    name: Deploy to Kubernetes
+    runs-on: ubuntu-latest
+    needs: [k8s-security]
+    if: github.event_name == 'push'
+    environment:
+      name: staging
+      url: https://staging.example.com
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v3
+        with:
+          version: 'latest'
+
+      - name: Configure kubeconfig
+        run: |
+          echo "${{ secrets.KUBE_CONFIG }}" | base64 -d > $HOME/.kube/config
+
+      - name: Deploy application
+        run: |
+          kubectl apply -f k8s/deployment.yaml
+          kubectl apply -f k8s/service.yaml
+
+      - name: Wait for rollout
+        run: |
+          kubectl rollout status deployment/devsecops-project --timeout=120s
+
+      - name: Verify deployment
+        run: |
+          kubectl get pods -l app=devsecops-project
+          kubectl get svc devsecops-project
+
+  # ────────────────────────────────────────────────────────────
+  # Job 8: DAST — OWASP ZAP Dynamic Application Security Test
+  # ────────────────────────────────────────────────────────────
+  #
+  # Prerequisites: The application must be deployed and reachable
+  # This job runs after deployment to scan the live application
+  #
+  dast-scan:
+    name: DAST (OWASP ZAP)
+    runs-on: ubuntu-latest
+    needs: [deploy]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Run OWASP ZAP Baseline Scan
+        uses: zaproxy/action-baseline@v0.11.0
+        with:
+          target: 'http://devsecops-project:80'  # Kubernetes service URL
+          rules_file_name: '.zap/rules.tsv'
+          cmd_options: '-a'  # Scan all (aggressive)
+
+      - name: Run ZAP Full Scan
+        run: |
+          docker run --rm \
+            -v $(pwd)/.zap:/zap/wrong/ \
+            owasp/zap2docker-stable zap-baseline.py \
+            -t http://devsecops-project:80 \
+            -J report.json \
+            -r report.html
+        continue-on-error: true  # Report but don't block CI
+
+      - name: Upload ZAP report
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-security-report
+          path: report.html
+          retention-days: 30

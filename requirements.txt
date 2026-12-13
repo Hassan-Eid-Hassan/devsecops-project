@@ -1,0 +1,12 @@
+# Application Dependencies
+fastapi==0.115.6
+uvicorn==0.34.0
+
+# Testing Dependencies (dev)
+pytest==8.3.4
+httpx==0.28.1
+pytest-mock==3.14.0
+
+# Security Scanning Tools (for local use)
+pip-audit==2.7.3
+mutmut==3.2.0
